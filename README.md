@@ -1,5 +1,9 @@
 # OddLua
 
+> [!WARNING]
+> **The profiles in this repository are currently outdated.**
+> Do not install or copy this profile bundle until this warning is removed and a refreshed release is published.
+
 OddLua is a CatseyeXI-focused LuAshitacast profile generator and current profile release for the FFXIOddone characters.
 
 This release is intentionally practical rather than final. The melee jobs and melee-style sets are the current reliable path. Several caster, pet, ranged, and support jobs are generated from the same owned-gear and server-stat pipeline, but they still need live tuning and should be treated as starting points rather than finished best-in-slot profiles.
