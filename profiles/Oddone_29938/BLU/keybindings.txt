@@ -3,8 +3,8 @@
 -- Quick start: /lac fwd help
 -- F1: Warp Ring
 /bind F1 /lac fwd warp
--- F2: switch to accuracy style
-/bind F2 /lac fwd style accuracy
+-- F2: switch to bluemagic style
+/bind F2 /lac fwd style bluemagic
 -- F3: switch to fastcast style
 /bind F3 /lac fwd style fastcast
 -- F4: switch to magicalblue style

@@ -25,6 +25,9 @@ local state = {
     weaponLockEnabled = true,
     preferProfileItems = false,
     fixedWeapons = {},
+    fallbackPolicy = {},
+    strictExactSets = false,
+    exactSelections = {},
     debounceEnabled = true,
     lastEquipSignature = noValue(),
     lastEquipSetName = noValue(),
@@ -108,6 +111,51 @@ local jobNames = {
     DNC = true, SCH = true, GEO = true, RUN = true
 };
 
+-- AGENT_MIN: reason=older generated profiles cannot emit their profile-scoped
+-- policy; ceiling=compatibility fallback for ordinary Idle aliases only;
+-- upgrade=remove after every supported installed profile binds fallbackPolicy.
+-- tests/test_scale_runtime.py requires exact parity with the Python authority.
+local compatibilityIdleFallbackIntentByJob = {
+    WAR = 'TP',
+    MNK = 'TP',
+    WHM = 'Refresh',
+    BLM = 'MaxMP',
+    RDM = 'Refresh',
+    THF = 'PDT',
+    PLD = 'PDT',
+    DRK = 'TP',
+    BST = 'TP',
+    BRD = 'Refresh',
+    RNG = 'RangedAttack',
+    SAM = 'TP',
+    NIN = 'TP',
+    DRG = 'TP',
+    SMN = 'Refresh',
+    BLU = 'MaxMP',
+    COR = 'RangedAttack',
+    PUP = 'TP',
+    DNC = 'TP',
+    SCH = 'Refresh',
+    GEO = 'Refresh',
+    RUN = 'PDT'
+};
+
+local compatibilityJobBiasedIdleSetNames = {
+    idle = true,
+    idlenoncombat = true,
+    aftercast = true
+};
+
+-- Older generated profiles do not carry a job-scoped fallback policy. Keep
+-- only set semantics that are safe without a job identity; ordinary Idle
+-- surfaces fall closed to PDT instead of reviving the global MP bias.
+local legacyExplicitIdleScoringIntentBySet = {
+    idlecity = 'Movement',
+    idlecombat = 'PDT',
+    idlemaxmp = 'MaxMP',
+    idlemaxhp = 'PDT'
+};
+
 local weaponFamiliesByName = {
     ['abaddon killer'] = 'great_axe',
     ['almace'] = 'sword',
@@ -176,6 +224,7 @@ local intentWords = {
     PDT = { 'terra', 'darksteel', 'dst.', 'shadow', 'karka', 'ram mantle', 'hydra' },
     TP = { 'walahra', 'peacock', 'brutal', 'suppanomimi', 'sniper', 'swift', 'headlong', 'accuracy' },
     Crafting = { 'craft', 'artisan', 'carver', 'carpenter', 'smith', 'goldsmith', 'weaver', 'tanner', 'boneworker', 'alchemist', 'culinarian' },
+    TreasureHunter = { "thief's knife", "assassin's armlets", 'wh. rarab cap +1', 'treasure hunter' },
     Weaponskill = { 'warwolf', 'chivalrous', 'brutal', 'corneus', 'enkidu', 'attack', 'str' },
     WeaponSkillAccuracy = { 'accuracy', 'peacock', 'sniper', 'torque', 'accura', 'dex' },
     WSElemental = { 'moldavite', 'novio', 'elementium', 'snow', 'magic', 'mab', 'int', 'mnd' },
@@ -212,6 +261,7 @@ local intentWords = {
     MagicAccuracy = { 'magic accuracy', 'enfeebling', 'elemental torque', 'snow', 'incubus' },
     MDT = { 'magic defense', 'magic damage', 'merman', 'lamia', 'resistance' },
     Movement = { 'movement', 'strider', 'herald', 'crimson', 'blood cuisses', 'gaiters' },
+    MaxMP = {},
     Refresh = { 'refresh', 'dalmatica', 'vermillion' },
     Regen = { 'regen', 'cleric', 'orison', 'savant' },
     Ninjutsu = { 'ninjutsu', 'ninja', 'koga', 'shinobi' },
@@ -410,6 +460,9 @@ local intentAugmentWeights = {
         { match = 'movement speed', weight = 1000 },
         { match = 'move speed', weight = 1000 }
     },
+    MaxMP = {
+        { match = 'mp', weight = 100 }
+    },
     Refresh = {
         { match = 'refresh', weight = 1000 },
         { match = 'enh mag eff dur', weight = 300 }
@@ -464,6 +517,9 @@ local intentAugmentWeights = {
         { match = 'synthesis skill', weight = 500 },
         { match = 'synthesis success', weight = 450 },
         { match = 'material loss', weight = 300, lowerIsBetter = true }
+    },
+    TreasureHunter = {
+        { match = 'treasure hunter', weight = 10000 }
     },
     Weaponskill = {
         { match = 'str', weight = 80 },
@@ -746,7 +802,7 @@ local function defaultAdapter()
                 player = gData.GetPlayer();
             end
             if missing(player) then
-                return { name = 'Unknown', id = 0, mainJob = 'RDM', mainLevel = 75, subJob = 'WHM', subLevel = 37 };
+                return { name = 'Unknown', id = 0, mainJob = 'UNKNOWN', mainLevel = 0, subJob = 'UNKNOWN', subLevel = 0 };
             end
             local id = player.Id or player.id or 0;
             if missing(tonumber(id)) or tonumber(id) == 0 then
@@ -800,6 +856,92 @@ local function normalizeJob(job)
         return text;
     end
     return text;
+end
+
+local function configuredFallbackIntent(setName)
+    local policy = state.fallbackPolicy or {};
+    local sets = policy.sets or policy.Sets;
+    if type(sets) ~= 'table' then
+        return noValue();
+    end
+
+    local exact = sets[setName];
+    if hasValue(exact) and trim(exact) ~= '' then
+        return tostring(exact);
+    end
+
+    local normalizedSetName = lower(setName);
+    for name, value in pairs(sets) do
+        if lower(name) == normalizedSetName and hasValue(value) and trim(value) ~= '' then
+            return tostring(value);
+        end
+    end
+    return noValue();
+end
+
+local function resolveScoringIntent(setName, requestedIntent, player)
+    local requested = tostring(requestedIntent or '');
+    if lower(requested) ~= 'idle' then
+        return requested, '';
+    end
+
+    local normalizedSetName = lower(setName);
+    local liveJob = normalizeJob(
+        type(player) == 'table'
+            and (player.mainJob or player.MainJob or player.MainJobName)
+            or ''
+    );
+    local policy = state.fallbackPolicy or {};
+    local profileJob = normalizeJob(policy.profileJob or policy.ProfileJob or '');
+    if profileJob ~= '' and liveJob ~= '' and profileJob == liveJob then
+        local configured = configuredFallbackIntent(setName);
+        if hasValue(configured) then
+            return configured, string.format(
+                'profile job %s %s fallback uses %s scoring',
+                profileJob,
+                tostring(setName),
+                tostring(configured)
+            );
+        end
+    end
+
+    local legacyExplicit = legacyExplicitIdleScoringIntentBySet[normalizedSetName];
+    if hasValue(legacyExplicit) then
+        return legacyExplicit, string.format(
+            'set %s uses compatibility %s fallback scoring',
+            tostring(setName),
+            tostring(legacyExplicit)
+        );
+    end
+
+    local profileIdentityUsable = profileJob == '' or profileJob == liveJob;
+    if profileIdentityUsable
+        and compatibilityJobBiasedIdleSetNames[normalizedSetName] == true
+    then
+        local compatibilityIntent = compatibilityIdleFallbackIntentByJob[liveJob];
+        if hasValue(compatibilityIntent) then
+            return compatibilityIntent, string.format(
+                'live job %s %s compatibility fallback uses %s scoring',
+                liveJob,
+                tostring(setName),
+                tostring(compatibilityIntent)
+            );
+        end
+    end
+
+    local identityReason = 'profile fallback policy unavailable';
+    if profileJob ~= '' and liveJob ~= '' and profileJob ~= liveJob then
+        identityReason = string.format(
+            'profile job %s does not match live job %s',
+            profileJob,
+            liveJob
+        );
+    end
+    return 'PDT', string.format(
+        '%s; set %s uses conservative PDT fallback scoring',
+        identityReason,
+        tostring(setName)
+    );
 end
 
 local function slotMatches(item, slot)
@@ -1133,13 +1275,17 @@ local function shouldProtectWeapons(player, intent)
     if state.weaponLockEnabled ~= true then
         return false;
     end
-    player = getWeaponLockPlayer(player);
-    local status = getPlayerStatus(player);
-    if getPlayerTp(player) > 0 then
+    local normalizedIntent = lower(intent);
+    if normalizedIntent == 'maxmp' then
+        player = getWeaponLockPlayer(player);
+        return lower(player.status or player.Status) ~= 'idle';
+    end
+    if normalizedIntent ~= 'tp' then
         return true;
     end
-    if isEngagedStatus(status) then
-        return intent ~= 'TP';
+    player = getWeaponLockPlayer(player);
+    if getPlayerTp(player) > 0 then
+        return true;
     end
     return false;
 end
@@ -1718,6 +1864,209 @@ local function findBest(slot, desiredName, intent, player, usedOwnedRows)
     return noValue(), 'no owned legal fallback';
 end
 
+local function strictExactSelectionSet(setName)
+    local resolvedName = findCaseInsensitiveKey(state.exactSelections, setName or '');
+    if missing(resolvedName) then
+        return;
+    end
+    return state.exactSelections[resolvedName];
+end
+
+local function strictExactOwnedRow(slot, desiredName, selection, player, owned, usedOwnedRows)
+    if type(selection) ~= 'table' then
+        return noValue(), 'exact selection metadata missing';
+    end
+    local requestedId = tonumber(selection.id or selection.itemId or selection.item_id);
+    local requestedIdentity = selection.augmentIdentity or selection.augment_identity;
+    local requestedName = trim(selection.name or selection.Name or '');
+    if missing(requestedId)
+        or requestedName == ''
+        or type(requestedIdentity) ~= 'string'
+    then
+        return noValue(), 'exact selection requires item id, name, and augmentIdentity';
+    end
+    if lower(requestedName) ~= lower(desiredName) then
+        return noValue(), 'exact selection name does not match requested item';
+    end
+
+    local sawIdentity = false;
+    for _, item in ipairs(owned) do
+        local itemId = tonumber(item.id or item.Id);
+        if itemId == requestedId and augmentIdentity(item) == requestedIdentity then
+            sawIdentity = true;
+            local ownedName = trim(item.name or item.Name or '');
+            if lower(ownedName) ~= lower(requestedName) then
+                return noValue(), 'exact owned row name does not match selection';
+            end
+            if usedOwnedRows[item] ~= true and isLegal(item, slot, player) then
+                return item, '';
+            end
+        end
+    end
+    if sawIdentity then
+        return noValue(), 'exact owned row is illegal or already allocated';
+    end
+    return noValue(), 'exact owned row not found';
+end
+
+local function strictExactSelector(item, owned, slot, player)
+    local selectedId = tonumber(item.id or item.Id);
+    local selectedIdentity = augmentIdentity(item);
+    local name = item.name or item.Name;
+    local hasDifferentSameNameRow = false;
+    for _, candidate in ipairs(owned) do
+        if candidate ~= item
+            and isLegal(candidate, slot, player)
+            and lower(candidate.name or candidate.Name) == lower(name) then
+            local candidateId = tonumber(candidate.id or candidate.Id);
+            if candidateId ~= selectedId or augmentIdentity(candidate) ~= selectedIdentity then
+                hasDifferentSameNameRow = true;
+                break;
+            end
+        end
+    end
+
+    if not hasDifferentSameNameRow then
+        return name, '';
+    end
+    local selector, selectorReason = exactSelectorForAmbiguousItem(item, owned);
+    if hasDifferentSameNameRow and type(selector) ~= 'table' then
+        return noValue(), 'exact selector is ambiguous for same-name owned rows';
+    end
+    if startsWith(selectorReason, 'ambiguous custom augment') then
+        return noValue(), 'exact augment selector unavailable';
+    end
+    return selector, selectorReason;
+end
+
+local function strictRangedPairPriorityItem(item, priority)
+    if type(item) == 'string' then
+        return { Name = item, Priority = priority };
+    end
+    if type(item) ~= 'table' then
+        return item;
+    end
+    local prioritized = {};
+    for key, value in pairs(item) do
+        prioritized[key] = value;
+    end
+    prioritized.Priority = priority;
+    return prioritized;
+end
+
+local function resolveStrictExactSet(setName, setTable, intent, player)
+    local explanations = {};
+    local exactSet = strictExactSelectionSet(setName);
+    if type(exactSet) ~= 'table' then
+        explanations.Source = 'strict exact selection metadata unavailable; set rejected';
+        state.lastExplain[setName or 'unknown'] = explanations;
+        return;
+    end
+
+    local owned, ownedAvailable = loadOwnedGear();
+    if not ownedAvailable then
+        explanations.Source = 'owned gear export unavailable; strict exact set rejected';
+        state.lastExplain[setName or 'unknown'] = explanations;
+        return;
+    end
+
+    local result = {};
+    local usedOwnedRows = {};
+    for _, slot in ipairs(slotOrder) do
+        local desired = setTable[slot];
+        if hasValue(desired) then
+            local desiredName = trim(getItemName(desired));
+            if desiredName == '' then
+                explanations[slot] = 'blank item request skipped';
+            elseif lower(desiredName) == 'remove' then
+                result[slot] = 'remove';
+                explanations[slot] = 'explicit remove preserved';
+            else
+                local item, reason = strictExactOwnedRow(
+                    slot,
+                    desiredName,
+                    exactSet[slot],
+                    player,
+                    owned,
+                    usedOwnedRows
+                );
+                if missing(item) then
+                    explanations[slot] = string.format(
+                        '%s rejected: %s',
+                        tostring(desiredName),
+                        tostring(reason)
+                    );
+                    state.lastExplain[setName or 'unknown'] = explanations;
+                    return;
+                end
+
+                usedOwnedRows[item] = true;
+                local selector, selectorReason = strictExactSelector(
+                    item,
+                    owned,
+                    slot,
+                    player
+                );
+                if missing(selector) then
+                    explanations[slot] = string.format(
+                        '%s rejected: %s',
+                        tostring(desiredName),
+                        tostring(selectorReason)
+                    );
+                    state.lastExplain[setName or 'unknown'] = explanations;
+                    return;
+                end
+
+                if isTpResetSlot(slot)
+                    and shouldProtectWeapons(player, intent)
+                    and not isFixedWeapon(slot, desired) then
+                    explanations[slot] = weaponGuardReason(player);
+                else
+                    result[slot] = selector;
+                    explanations[slot] = string.format(
+                        '%s -> %s: strict exact owned row%s',
+                        tostring(desiredName),
+                        getSetItemName(selector),
+                        selectorReason ~= '' and ('; ' .. selectorReason) or ''
+                    );
+                end
+            end
+        end
+    end
+    local requestedRange = setTable.Range;
+    local requestedAmmo = setTable.Ammo;
+    local nonRemoveRangeRequested = hasValue(requestedRange)
+        and lower(trim(getItemName(requestedRange))) ~= 'remove';
+    local nonRemoveAmmoRequested = hasValue(requestedAmmo)
+        and lower(trim(getItemName(requestedAmmo))) ~= 'remove';
+    local completeRangedPairRequested = nonRemoveRangeRequested
+        and nonRemoveAmmoRequested;
+    local allowMaxMpAmmoOnly = lower(intent) == 'maxmp'
+        and shouldProtectWeapons(player, intent) ~= true;
+    if nonRemoveAmmoRequested and not nonRemoveRangeRequested and not allowMaxMpAmmoOnly then
+        result.Range = nil;
+        result.Ammo = nil;
+        explanations.Range = 'strict ammo request withheld without a non-remove ranged weapon';
+        explanations.Ammo = 'strict ammo request withheld without a non-remove ranged weapon';
+    end
+    if completeRangedPairRequested then
+        if not hasValue(result.Range) or not hasValue(result.Ammo) then
+            result.Range = nil;
+            result.Ammo = nil;
+            explanations.Range = 'strict ranged pair withheld atomically';
+            explanations.Ammo = 'strict ranged pair withheld atomically';
+        else
+            result.Range = strictRangedPairPriorityItem(result.Range, 2);
+            result.Ammo = strictRangedPairPriorityItem(result.Ammo, 1);
+        end
+    end
+    state.lastExplain[setName or 'unknown'] = explanations;
+    if next(result) == nil then
+        return;
+    end
+    return result;
+end
+
 function scale.Configure(options)
     options = options or {};
     state.enabled = options.enabled ~= false;
@@ -1729,6 +2078,9 @@ function scale.Configure(options)
     state.weaponLockEnabled = options.weaponLockEnabled ~= false;
     state.preferProfileItems = options.preferProfileItems == true;
     state.fixedWeapons = options.fixedWeapons or {};
+    state.fallbackPolicy = options.fallbackPolicy or {};
+    state.strictExactSets = options.strictExactSets == true;
+    state.exactSelections = options.exactSelections or {};
     state.debounceEnabled = options.debounceEnabled ~= false;
     if type(options.owned) == 'table' and type(options.owned.items) == 'table' then
         state.owned = options.owned.items;
@@ -1758,7 +2110,7 @@ function scale.CanSwapWeapons(player)
 end
 
 function scale.EquipWeapon(slot, item, reason, player)
-    if isTpResetSlot(slot) and shouldProtectWeapons(player) then
+    if isTpResetSlot(slot) and shouldProtectWeapons(player, 'TP') then
         if state.debug == true then
             local adapter = state.adapter or defaultAdapter();
             adapter.message(string.format('Skipped %s=%s: %s', tostring(slot), tostring(item), weaponGuardReason(player)));
@@ -1780,14 +2132,28 @@ function scale.ResolveSet(setName, setTable, intent, player)
     local usedOwnedRows = {};
     if type(setTable) ~= 'table' then
         state.lastExplain[setName or 'unknown'] = explanations;
+        if state.strictExactSets == true then
+            return;
+        end
         return result;
     end
     player = player or (state.adapter or defaultAdapter()).getPlayer();
-    intent = intent or state.intents[setName] or inferIntent(setName);
+    local requestedIntent = intent or state.intents[setName] or inferIntent(setName);
+    local scoringIntent, scoringIntentReason = resolveScoringIntent(
+        setName,
+        requestedIntent,
+        player
+    );
+    if state.strictExactSets == true then
+        return resolveStrictExactSet(setName, setTable, scoringIntent, player);
+    end
+    if scoringIntentReason ~= '' then
+        explanations.Intent = scoringIntentReason;
+    end
     local owned, ownedAvailable = loadOwnedGear();
     if not ownedAvailable then
         explanations.Source = 'owned gear export unavailable; using original profile set';
-        local filtered = filterTpResetSlots(setTable, explanations, player, intent);
+        local filtered = filterTpResetSlots(setTable, explanations, player, requestedIntent);
         state.lastExplain[setName or 'unknown'] = explanations;
         return filtered;
     end
@@ -1797,13 +2163,13 @@ function scale.ResolveSet(setName, setTable, intent, player)
             local desiredName = trim(getItemName(desired));
             if desiredName == '' then
                 explanations[slot] = 'blank item request skipped';
-            elseif isTpResetSlot(slot) and shouldProtectWeapons(player, intent) and not isFixedWeapon(slot, desired) then
+            elseif isTpResetSlot(slot) and shouldProtectWeapons(player, requestedIntent) and not isFixedWeapon(slot, desired) then
                 explanations[slot] = weaponGuardReason(player);
             elseif lower(desiredName) == 'remove' then
                 result[slot] = 'remove';
                 explanations[slot] = 'explicit remove preserved';
             else
-                local item, reason = findBest(slot, desiredName, intent, player, usedOwnedRows);
+                local item, reason = findBest(slot, desiredName, scoringIntent, player, usedOwnedRows);
                 if hasValue(item) then
                     -- Every export row represents one physical copy. Table
                     -- identity keeps paired slots from contending for that
@@ -1825,7 +2191,7 @@ end
 function scale.EquipSet(setName, setTable, intent)
     local adapter = state.adapter or defaultAdapter();
     local resolvedIntent = intent or state.intents[setName] or inferIntent(setName);
-    if state.enabled ~= true then
+    if state.enabled ~= true and state.strictExactSets ~= true then
         local player = hasValue(adapter.getPlayer) and adapter.getPlayer() or noValue();
         local explanations = {};
         local filtered = filterTpResetSlots(setTable, explanations, player, resolvedIntent);
@@ -1834,6 +2200,9 @@ function scale.EquipSet(setName, setTable, intent)
         return filtered;
     end
     local resolved = scale.ResolveSet(setName, setTable, resolvedIntent);
+    if missing(resolved) then
+        return;
+    end
     equipSetIfChanged(adapter, setName, resolved, resolvedIntent);
     return resolved;
 end
@@ -1841,7 +2210,7 @@ end
 function scale.ForceEquipSet(setName, setTable, intent)
     local adapter = state.adapter or defaultAdapter();
     local resolvedIntent = intent or state.intents[setName] or inferIntent(setName);
-    if state.enabled ~= true then
+    if state.enabled ~= true and state.strictExactSets ~= true then
         local player = hasValue(adapter.getPlayer) and adapter.getPlayer() or noValue();
         local explanations = {};
         local filtered = filterTpResetSlots(setTable, explanations, player, resolvedIntent);
@@ -1850,6 +2219,9 @@ function scale.ForceEquipSet(setName, setTable, intent)
         return filtered;
     end
     local resolved = scale.ResolveSet(setName, setTable, resolvedIntent);
+    if missing(resolved) then
+        return;
+    end
     equipSetIfChanged(adapter, setName, resolved, resolvedIntent, true);
     return resolved;
 end
@@ -1886,6 +2258,10 @@ function scale.Explain(setName)
     local printed = false;
     if hasValue(explanations.Source) then
         adapter.message('Source: ' .. tostring(explanations.Source));
+        printed = true;
+    end
+    if hasValue(explanations.Intent) then
+        adapter.message('Intent: ' .. tostring(explanations.Intent));
         printed = true;
     end
     for _, slot in ipairs(slotOrder) do
