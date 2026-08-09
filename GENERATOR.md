@@ -7,7 +7,9 @@ Oddone profiles do not need this package.
 ## Included
 
 - maintained Python profile-generation source at commit
-  `b5f39058c10071157acb58916ed9cc368be05b4e`
+  `528e67d0944c024928a92bf9af4d47e0868547bf`
+- GearExport 1.3.0 for Ashita v4, including its required `gear_tags.lua`
+  companion and install/privacy instructions
 - PowerShell and Python entrypoints for building the stats database, building
   one profile, and dry-running or applying all discovered jobs
 - all 22 job contracts and required shared runtime files
@@ -27,9 +29,19 @@ Oddone profiles do not need this package.
 
 ## Requirements and use
 
-The package requires Python 3.12, Windows PowerShell, and
-`cryptography==48.0.0`. It requires your own Catseye-compatible server SQL/item
-scripts and `/gearexport full` output; none are bundled.
+The package requires Python 3.12, Windows PowerShell, Ashita v4, and
+`cryptography==48.0.0`. It still requires your own Catseye-compatible server
+SQL/item scripts, but the GearExport addon needed to create the character and
+gear inputs is bundled.
+
+Copy the included `addons\gearexport` folder to
+`Ashita\addons\gearexport`, keeping `gearexport.lua` and `gear_tags.lua`
+together. Load it with `/addon load gearexport`, open the relevant inventory,
+merit, and job-point menus, then run `/gearexport full`. The matching input
+files are written beneath `Ashita\config\addons\gearexport`.
+
+The full export includes private character, inventory, macro, and settings
+data. Keep that output private and do not publish it with generated profiles.
 
 Extract the ZIP and follow its `README.md`. Build commands require explicit
 player identity and snapshot paths. Begin all-job installation with `-DryRun`.
@@ -44,9 +56,10 @@ BiS or authoritative combat-simulator results.
 Archive SHA-256:
 
 ```text
-0e787fccce71ef777cda54438ea8907b8b3ba28155c51fbf72425e304ffb0189
+63dc28f565c093561b78ef81c05b02e5115b2c0e5452f39b79cea0c34cb4f8cf
 ```
 
 Two independent package builds were byte-identical. A clean extraction passed
-all 94 embedded checksums, compiled 72 Python files, imported both build
-entrypoints, and passed all 531 shipped tests.
+all 98 embedded checksums, compiled 73 Python files, imported both build
+entrypoints, passed LuaJIT syntax checks for both GearExport files, and passed
+all 533 shipped tests.

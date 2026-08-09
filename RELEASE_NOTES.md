@@ -17,7 +17,8 @@ Oddone-only distribution covering all 22 jobs.
 - Removes stale Aahtacos and Pleasebanme bundles, diagnostic manifests, and the
   obsolete standalone generator from the current public distribution.
 - Adds the maintained generator as a separate developer source ZIP with
-  portable required inputs, MIT licensing, an SPDX inventory, and checksums.
+  portable required inputs, GearExport 1.3.0, MIT licensing, an SPDX inventory,
+  and checksums.
 
 ## Verification
 
@@ -31,12 +32,13 @@ Oddone-only distribution covering all 22 jobs.
 - Broader source suite: 4,088 passed and 3 skipped; one unrelated pre-existing
   Aahtacos NIN level expectation remained outside this Oddone release scope.
 - Generator source commit:
-  `b5f39058c10071157acb58916ed9cc368be05b4e`.
-- Generator package: 95 files and 690,070 bytes; two independent builds matched
+  `528e67d0944c024928a92bf9af4d47e0868547bf`.
+- Generator package: 99 files and 708,434 bytes; two independent builds matched
   SHA-256
-  `0e787fccce71ef777cda54438ea8907b8b3ba28155c51fbf72425e304ffb0189`.
-- Generator clean-room gate: 94 embedded checksums verified, 72 Python files
-  compiled, both build CLIs loaded, and all 531 shipped tests passed.
+  `63dc28f565c093561b78ef81c05b02e5115b2c0e5452f39b79cea0c34cb4f8cf`.
+- Generator clean-room gate: 98 embedded checksums verified, 73 Python files
+  compiled, both build CLIs loaded, both GearExport Lua files passed LuaJIT,
+  and all 533 shipped tests passed.
 
 ## Evidence boundary
 
@@ -46,6 +48,8 @@ during this release. PLD and RUN were observed at level 0 in the source
 snapshot and therefore remain canonical/static profiles rather than currently
 personalized live profiles.
 
-The generator package does not contain the private inputs used to create the
-Oddone profiles. Its `legacy-heuristic` ranking engine is useful owned-gear
-selection, not a global BiS or authoritative combat-simulator claim.
+The generator package contains the GearExport addon, but not the private inputs
+used to create the Oddone profiles. Users must keep their generated character,
+inventory, macro, and settings exports private. Its `legacy-heuristic` ranking
+engine is useful owned-gear selection, not a global BiS or authoritative
+combat-simulator claim.
