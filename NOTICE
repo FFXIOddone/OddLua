@@ -1,0 +1,13 @@
+OddLua
+Copyright (c) 2026 FFXIOddone
+
+This release contains generated LuAshitacast profile files and OddLua shared
+runtime helpers licensed under the MIT License.
+
+Final Fantasy XI, Ashita, LuAshitacast, CatseyeXI, and referenced item or job
+names belong to their respective owners. They are referenced for compatibility
+and are not bundled third-party software dependencies.
+
+The release intentionally excludes private character snapshots, diagnostic
+manifests, internal server-derived facts, oracle fixtures, and unreleased
+generator or combat-core source.

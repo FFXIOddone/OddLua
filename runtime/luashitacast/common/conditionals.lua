@@ -186,6 +186,11 @@ function conditionals.ConditionMatches(condition, context)
         return false;
     end
 
+    local equipMode = normalize(condition.equip);
+    if equipMode ~= '' and equipMode ~= 'allow' then
+        return false;
+    end
+
     local conditionType = normalize(condition.type);
     if conditionType == 'status' then
         if type(condition.buffs) == 'table' and #condition.buffs > 0 then

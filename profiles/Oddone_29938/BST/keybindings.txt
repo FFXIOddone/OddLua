@@ -7,33 +7,31 @@
 /bind F2 /lac fwd style accuracy
 -- F3: switch to damage style
 /bind F3 /lac fwd style damage
--- F4: switch to petdamage style
-/bind F4 /lac fwd style petdamage
--- F5: switch to pettank style
-/bind F5 /lac fwd style pettank
+-- F4: switch to pettank style
+/bind F4 /lac fwd style pettank
+-- F5: show available styles
+/bind F5 /lac fwd style
 -- F6: show available styles
-/bind F6 /lac fwd style
--- F7: show available styles
-/bind F7 /lac fwd styles
--- F8: show current style and subjob status
-/bind F8 /lac fwd status
--- F9: show subjob capabilities
-/bind F9 /lac fwd subjob
--- F10: show mechanics status
-/bind F10 /lac fwd mechanics status
--- F11: show subjob abilities
-/bind F11 /lac fwd subjob abilities
--- F12: show subjob spells
-/bind F12 /lac fwd subjob spells
--- Ctrl+F1: show subjob traits
-/bind ^F1 /lac fwd subjob traits
--- Ctrl+F2: list mechanics plans
-/bind ^F2 /lac fwd mechanics list
--- Ctrl+F3: show skipped mechanics plans
-/bind ^F3 /lac fwd mechanics skipped
--- Ctrl+F4: show mechanics warning counts
-/bind ^F4 /lac fwd mechanics warnings
--- Ctrl+F5: clear Warp Ring lock
-/bind ^F5 /lac fwd warpclear
--- Ctrl+F6: show OddLua help
-/bind ^F6 /lac fwd help
+/bind F6 /lac fwd styles
+-- F7: show current style and subjob status
+/bind F7 /lac fwd status
+-- F8: show subjob capabilities
+/bind F8 /lac fwd subjob
+-- F9: show mechanics status
+/bind F9 /lac fwd mechanics status
+-- F10: show subjob abilities
+/bind F10 /lac fwd subjob abilities
+-- F11: show subjob spells
+/bind F11 /lac fwd subjob spells
+-- F12: show subjob traits
+/bind F12 /lac fwd subjob traits
+-- Ctrl+F1: list mechanics plans
+/bind ^F1 /lac fwd mechanics list
+-- Ctrl+F2: show skipped mechanics plans
+/bind ^F2 /lac fwd mechanics skipped
+-- Ctrl+F3: show mechanics warning counts
+/bind ^F3 /lac fwd mechanics warnings
+-- Ctrl+F4: clear Warp Ring lock
+/bind ^F4 /lac fwd warpclear
+-- Ctrl+F5: show OddLua help
+/bind ^F5 /lac fwd help

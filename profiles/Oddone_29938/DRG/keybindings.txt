@@ -9,8 +9,8 @@
 /bind F3 /lac fwd style jump
 -- F4: switch to storetp style
 /bind F4 /lac fwd style storetp
--- F5: switch to weaponskill style
-/bind F5 /lac fwd style weaponskill
+-- F5: switch to weaponskilldamage style
+/bind F5 /lac fwd style weaponskilldamage
 -- F6: show available styles
 /bind F6 /lac fwd style
 -- F7: show available styles
