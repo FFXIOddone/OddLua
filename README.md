@@ -6,9 +6,18 @@ OddLua provides verified LuAshitacast profiles for `Oddone_29938` on CatseyeXI.
 
 Release: `oddlua-2026.08.08`
 
-This repository intentionally contains only installable generated profiles, shared runtime helpers, licensing notices, and release integrity files. Private character snapshots, diagnostic manifests, internal facts, and unreleased generator/combat-core source are not distributed.
+The repository tree contains the installable generated profiles, shared runtime helpers, licensing notices, and release integrity files. The maintained generator is distributed separately as a developer source ZIP on the same release so players do not need to download it.
+
+Private character snapshots, diagnostic manifests, stats databases, server source/data, internal facts, oracle fixtures, reports, and live-client state are not distributed.
 
 Included jobs: `WAR`, `MNK`, `WHM`, `BLM`, `RDM`, `THF`, `PLD`, `DRK`, `BST`, `BRD`, `RNG`, `SAM`, `NIN`, `DRG`, `SMN`, `BLU`, `COR`, `PUP`, `DNC`, `SCH`, `GEO`, and `RUN`.
+
+## Downloads
+
+- `oddlua-2026.08.08-profiles-runtime.zip` — player install containing the 22 profiles and shared runtime.
+- `oddlua-2026.08.08-generator-source.zip` — separate developer package for generating profiles from your own Catseye-compatible inputs.
+
+See [GENERATOR.md](GENERATOR.md) before using the developer package. Validate both release assets against [RELEASE_ASSETS.sha256](RELEASE_ASSETS.sha256).
 
 ## Install
 
@@ -44,6 +53,6 @@ The THF Treasure set equips Thief's Knife in the main hand, Octave Club in the o
 
 The 22 profiles and both shared runtime files passed LuaJIT syntax validation. The source candidate passed focused profile/runtime tests and exact gear-resolution auditing; see [RELEASE_NOTES.md](RELEASE_NOTES.md) for the evidence boundary and known limitations.
 
-Validate downloaded files against `SHA256SUMS.txt`. `SBOM.spdx.json` records the distributed-file inventory and license.
+Validate repository/profile files against `SHA256SUMS.txt`. `SBOM.spdx.json` records the player distribution inventory and license; the generator ZIP carries its own checksum manifest and SPDX inventory.
 
 OddLua is licensed under the MIT License. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
