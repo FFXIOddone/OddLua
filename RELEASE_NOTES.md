@@ -16,6 +16,8 @@ Oddone-only distribution covering all 22 jobs.
   corrections across the full 22-job Oddone pack.
 - Removes stale Aahtacos and Pleasebanme bundles, diagnostic manifests, and the
   obsolete standalone generator from the current public distribution.
+- Adds the maintained generator as a separate developer source ZIP with
+  portable required inputs, MIT licensing, an SPDX inventory, and checksums.
 
 ## Verification
 
@@ -28,6 +30,13 @@ Oddone-only distribution covering all 22 jobs.
 - Focused finish suite: 626 passed.
 - Broader source suite: 4,088 passed and 3 skipped; one unrelated pre-existing
   Aahtacos NIN level expectation remained outside this Oddone release scope.
+- Generator source commit:
+  `b5f39058c10071157acb58916ed9cc368be05b4e`.
+- Generator package: 95 files and 690,070 bytes; two independent builds matched
+  SHA-256
+  `0e787fccce71ef777cda54438ea8907b8b3ba28155c51fbf72425e304ffb0189`.
+- Generator clean-room gate: 94 embedded checksums verified, 72 Python files
+  compiled, both build CLIs loaded, and all 531 shipped tests passed.
 
 ## Evidence boundary
 
@@ -36,3 +45,7 @@ live-client acceptance. The production install was intentionally not changed
 during this release. PLD and RUN were observed at level 0 in the source
 snapshot and therefore remain canonical/static profiles rather than currently
 personalized live profiles.
+
+The generator package does not contain the private inputs used to create the
+Oddone profiles. Its `legacy-heuristic` ranking engine is useful owned-gear
+selection, not a global BiS or authoritative combat-simulator claim.
